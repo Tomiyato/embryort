@@ -1,0 +1,10 @@
+# build outputs
+src/capture
+src/scorer
+src/supervisor
+src/report
+src/stress
+src/*.o
+images/*.ifs
+out/
+*.log
