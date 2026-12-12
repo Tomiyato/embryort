@@ -1,0 +1,82 @@
+# Devpost submission draft
+
+## Name
+
+EmbryoRT
+
+## Tagline
+
+Deterministic time-lapse acquisition for IVF incubators: the camera keeps
+its deadline even when the AI does not.
+
+## Category
+
+Robotics & Medical
+
+## Inspiration
+
+Time-lapse embryo monitoring in ART/IVF depends on cadence: the
+morphokinetic models that score an embryo were trained on sequences
+acquired at a fixed interval, and a late frame or a gap changes the
+timing features the model reads. The device has to run for five to six
+days inside an incubator, while heavier and heavier image analysis runs
+on the same box. That is a real-time scheduling problem before it is a
+machine-learning problem.
+
+## What it does
+
+EmbryoRT is a QNX 8.0 system image that acquires frames on absolute
+deadlines, publishes them to a scoring worker, and measures the timing
+contract end to end:
+
+* acquisition as a resource manager (`/dev/embryo/ctl`) at `SCHED_FIFO`
+  with `CLOCK_MONOTONIC` absolute deadlines and per-frame jitter
+  accounting;
+* a scoring worker at ordinary priority, allowed to be slow and allowed
+  to die;
+* a heartbeat supervisor that restarts a dead worker without touching
+  acquisition;
+* a report and a host harness that turn the counters into a pass/fail
+  check.
+
+The demo runs the identical code twice in one boot, once with the
+acquisition thread at real-time priority and once at ordinary priority,
+under the same CPU load, and publishes both distributions.
+
+## How we built it
+
+C on QNX SDP 8.0, POSIX timers and shared memory, the QNX resource
+manager framework, `mkifs` for the boot image, QEMU for the target, and
+a dependency-free Python harness for boot, parsing and grading. The
+specimen is generated procedurally (1-cell to blastocyst) so every run
+is byte-identical and the timing claims are reproducible.
+
+## Challenges
+
+The interesting part is not the scheduler call, it is the evidence: a
+jitter number without a control run proves nothing. Building the
+control (same binary, same load, ordinary policy) and making the
+difference visible in one chart was most of the work.
+
+## Accomplishments
+
+* Zero deadline misses in the real-time scenario under CPU load, with
+  the control run missing frames under the same load.
+* Recovery from an injected worker fault with no gap in acquisition.
+* A codelab that reproduces the whole result from a bare SDP install,
+  with self-checks.
+
+## What's next
+
+The baseline scorer is the seam for the dissertation's CNN: the model
+replaces one function behind an unchanged interface, and the real-time
+path does not move. Next: a V4L2 capture driver, a persistent frame
+store, and validation on a Raspberry Pi 5 with a real camera.
+
+## Built with
+
+qnx, qnx-sdp-8, c, posix, qemu, python, mkifs
+
+## Links
+
+Repository, video, codelab - to be filled.

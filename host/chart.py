@@ -36,7 +36,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", default="out/serial.log")
     ap.add_argument("--out", default="out/jitter.png")
-    ap.add_argument("--period-ms", type=int, default=200)
+    ap.add_argument("--period-ms", type=int, default=100)
     args = ap.parse_args()
 
     if not os.path.exists(args.serial):

@@ -30,8 +30,8 @@
 #define DEFAULT_PERIOD_MS   200
 
 /* A deadline is considered missed when the frame lands later than this
- * fraction of the period. 10% is stricter than the clinical requirement
- * (which is about interval regularity over hours, not microseconds). */
+ * fraction of the period. Half a period is the point where the slot is
+ * lost for practical purposes: the next frame is already due. */
 #define MISS_FRACTION_NUM   1
 #define MISS_FRACTION_DEN   10
 

@@ -32,11 +32,6 @@ static double rng_unit(uint64_t *s)
     return (double)(rng_next(s) >> 11) / 9007199254740992.0;
 }
 
-static double rng_range(uint64_t *s, double lo, double hi)
-{
-    return lo + (hi - lo) * rng_unit(s);
-}
-
 /* ------------------------------------------------------------ specimen -- */
 
 /*

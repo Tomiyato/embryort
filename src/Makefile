@@ -3,7 +3,7 @@
 # Run inside the SDP environment (source ~/qnx800/qnxsdp-env.sh).
 # The demo binary has no third-party dependencies on purpose.
 
-CC      ?= qcc
+CC      = qcc
 CFLAGS  += -O2 -g -Wall -Wextra -D_QNX_SOURCE -I.
 LDLIBS  += -lm -lsocket
 

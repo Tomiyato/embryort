@@ -96,7 +96,7 @@ static void *rm_thread(void *arg)
     resmgr_connect_funcs_t connect_funcs;
     iofunc_attr_t attr;
     resmgr_attr_t rattr;
-    dispatch_context_t *ctp;
+    resmgr_context_t *ctp;
 
     (void)arg;
 
@@ -143,7 +143,7 @@ static void *rm_thread(void *arg)
 
 /* ------------------------------------------------------ acquisition ---- */
 
-static void hist_add(uint64_t jitter_ns)
+static void hist_add(int64_t jitter_ns)
 {
     uint64_t us = (uint64_t)(jitter_ns < 0 ? 0 : jitter_ns / 1000);
     int b = HIST_BUCKETS - 1;
@@ -269,10 +269,9 @@ int main(void)
            (unsigned long long)g_shm->stats.frames_missed);
     fflush(stdout);
 
-    /* Keep the resource manager alive a moment so a late client can
-     * still read the final counters. */
+    /* Give a late client a moment to read the final counters, then exit.
+     * The resource-manager thread is still blocked in resmgr_block(); it
+     * dies with the process, which is cheaper than teaching it to stop. */
     sleep(1);
-    g_stop = 1;
-    pthread_join(rm_tid, NULL);
     return 0;
 }

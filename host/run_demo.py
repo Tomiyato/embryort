@@ -46,7 +46,10 @@ def boot(ifs: str, serial_path: str, timeout_s: int) -> str:
         "-no-reboot",
     ]
     if os.name != "nt":
-        cmd += ["-accel", "kvm"] if os.path.exists("/dev/kvm") else []
+        if os.path.exists("/dev/kvm") and os.access("/dev/kvm", os.R_OK | os.W_OK):
+            cmd += ["-accel", "kvm", "-cpu", "host"]
+        else:
+            cmd += ["-cpu", "max"]
 
     print("[harness] " + " ".join(cmd))
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
@@ -168,8 +171,10 @@ def main() -> int:
 
     chart = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chart.py")
     if os.path.exists(chart):
+        period = (by_mode.get("rt") or {}).get("period_ms", "100")
         subprocess.run([sys.executable, chart,
                         "--serial", serial_path,
+                        "--period-ms", str(period),
                         "--out", os.path.join(args.out, "jitter.png")],
                        check=False)
 

@@ -1,0 +1,54 @@
+# EmbryoRT boot image (QNX 8.0, x86_64, QEMU).
+#
+# Built with mkifs from the QNX SDP 8.0 environment:
+#   mkifs embryort.build embryort.ifs
+#
+# The image is deliberately small: kernel, serial driver, shell, our five
+# binaries and the libraries they need. No package manager, no network.
+
+[image=32m]
+[virtual=x86_64,multiboot] boot = {
+    startup-x86 -D8250..115200 -zz
+    PATH=/proc/boot:/bin:/sbin:/usr/bin:/usr/sbin
+    LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib:/lib/dll
+    LDQNX=/proc/boot/ldqnx-64.so.2 procnto-smp-instr -mr -d 0777 -u 0777
+}
+
+[+script] startup-script = {
+    # Serial console, then hand over to the demo scenario.
+    devc-ser8250 -e
+    waitfor /dev/ser1
+    on -d -t /dev/ser1 ksh /proc/boot/start.sh
+}
+
+[type=link] /dev/console=/dev/ser1
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /bin/ksh=/proc/boot/ksh
+
+# --- runtime libraries -------------------------------------------------
+libc.so.6
+libm.so.3
+libsocket.so.4
+libgcc_s.so.1
+libsecpol.so.1
+libfsnotify.so.1
+libz.so.2
+ldqnx-64.so.2
+
+# --- tools the scenario needs ------------------------------------------
+ksh=bin/ksh
+slay=bin/slay
+kill=bin/kill
+toybox=usr/bin/toybox
+[type=link] sleep=toybox
+devc-ser8250=sbin/devc-ser8250
+on=bin/on
+[type=link] waitfor=on
+
+# --- EmbryoRT ----------------------------------------------------------
+/proc/boot/capture=../src/capture
+/proc/boot/scorer=../src/scorer
+/proc/boot/supervisor=../src/supervisor
+/proc/boot/report=../src/report
+/proc/boot/stress=../src/stress
+[perms=0755] /proc/boot/start.sh=./start.sh

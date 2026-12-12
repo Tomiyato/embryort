@@ -44,7 +44,8 @@ Check: five executables, no warnings.
 
 ```sh
 cd ../images
-mkifs embryort.build embryort.ifs
+mkifs -r "$QNX_TARGET/x86_64:$QNX_TARGET/x86_64/boot/sys:$QNX_TARGET" \
+      embryort.build embryort.ifs
 ```
 
 Check: `embryort.ifs` exists and `mkifs` reports a nonzero image size.

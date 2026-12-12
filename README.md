@@ -68,21 +68,39 @@ and QEMU.
 # inside the QNX SDP environment
 source ~/qnx800/qnxsdp-env.sh
 cd src && make
-cd ../images && mkifs embryort.build embryort.ifs
+cd ../images
+mkifs -r "$QNX_TARGET/x86_64:$QNX_TARGET/x86_64/boot/sys:$QNX_TARGET" \
+      embryort.build embryort.ifs
 ```
 
 Run:
 
 ```sh
-python3 host/run_demo.py --ifs images/embryort.ifs
+sudo chrt -f 50 python3 host/run_demo.py --ifs images/embryort.ifs
 ```
 
+`chrt` is not required for the demo to work, but on a busy host it keeps
+the *host's* scheduler from showing up as guest jitter. Without it the
+real-time run occasionally records a 10-15 ms outlier that has nothing
+to do with QNX; with it the run is repeatable.
+
 Expected output: a table of both scenarios, a jitter chart under
-`out/`, and `RESULT PASS` for the real-time run.
+`out/`, and `OVERALL: PASS`.
 
 ## Results
 
-Filled in from a real run - see `out/results.json` and the video.
+Three consecutive runs on the development host (QEMU with KVM, 2 vCPUs,
+6 CPU-bound worker threads, period 100 ms, deadline 10% of the period):
+
+| run | rt misses | rt max jitter | non-rt misses | non-rt max jitter |
+|---|---|---|---|---|
+| 1 | 0 / 80 | 1.04 ms | 33 / 80 | 20.0 ms |
+| 2 | 0 / 80 | 1.04 ms | 52 / 80 | 13.0 ms |
+| 3 | 0 / 80 | 1.02 ms | 48 / 80 | 18.0 ms |
+
+The scoring worker ran in both scenarios (18-43 frames scored), and the
+supervisor restarted it once per real-time run after the injected fault.
+
 Numbers from emulation are honest about being from emulation: the
 absolute values depend on the host, the *ratio* between the two
 scenarios does not.

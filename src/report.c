@@ -84,8 +84,6 @@ int main(void)
             score_sum += f->score;
             score_n++;
         }
-        if (f->seq + 1 == head)
-            ;
     }
     for (uint64_t i = 0; i < n; i++) {
         const frame_t *f = &s->frames[(head - n + i) & RING_MASK];

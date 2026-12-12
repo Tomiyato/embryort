@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -29,8 +30,8 @@ static int env_int(const char *name, int fallback)
 
 int main(void)
 {
-    shm_t *s;
-    int fd;
+    shm_t *s = NULL;
+    int fd = -1;
     int delay_ms = env_int("EMBRYORT_SCORE_DELAY_MS", 0);
     int crash_after = env_int("EMBRYORT_SCORE_CRASH_AFTER", 0);
     uint64_t last = 0;
@@ -40,21 +41,34 @@ int main(void)
     struct sched_param sp = { .sched_priority = 0 };
     pthread_setschedparam(pthread_self(), SCHED_OTHER, &sp);
 
-    for (int i = 0; i < 200; i++) {
+    printf("SCORER starting\n");
+    fflush(stdout);
+
+    /* The ring may exist before it is sized, or not exist yet at all:
+     * retry until the mapping is real instead of dying on the race. */
+    for (int i = 0; i < 600; i++) {
+        struct stat st;
+
         fd = shm_open(EMBRYORT_SHM_NAME, O_RDWR, 0666);
-        if (fd >= 0)
+        if (fd < 0) {
+            usleep(10000);
+            continue;
+        }
+        if (fstat(fd, &st) != 0 || (size_t)st.st_size < sizeof(shm_t)) {
+            close(fd);
+            usleep(10000);
+            continue;
+        }
+        s = mmap(NULL, sizeof(shm_t), PROT_READ | PROT_WRITE,
+                 MAP_SHARED, fd, 0);
+        close(fd);
+        if (s != MAP_FAILED)
             break;
+        s = NULL;
         usleep(10000);
     }
-    if (fd < 0) {
-        perror("shm_open");
-        return 1;
-    }
-
-    s = mmap(NULL, sizeof(shm_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (s == MAP_FAILED) {
-        perror("mmap");
+    if (!s) {
+        perror("scorer: shm");
         return 1;
     }
 

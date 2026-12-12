@@ -1,0 +1,55 @@
+{
+  "generated_at": "2026-12-12T15:02:43",
+  "reports": [
+    {
+      "mode": "rt",
+      "period_ms": "100",
+      "frames": "80",
+      "missed": "0",
+      "jitter_mean_us": "989",
+      "jitter_p99_us": "2500",
+      "jitter_max_us": "1017",
+      "scorer_runs": "18",
+      "scorer_faults": "1",
+      "restarts": "1",
+      "scored_frames": "18",
+      "score_mean": "74",
+      "devctl_path": "0",
+      "result": "PASS"
+    },
+    {
+      "mode": "nonrt",
+      "period_ms": "100",
+      "frames": "80",
+      "missed": "48",
+      "jitter_mean_us": "10463",
+      "jitter_p99_us": "20000",
+      "jitter_max_us": "18031",
+      "scorer_runs": "43",
+      "scorer_faults": "0",
+      "restarts": "0",
+      "scored_frames": "18",
+      "score_mean": "78",
+      "devctl_path": "0",
+      "result": "FAIL"
+    }
+  ],
+  "checks": [
+    {
+      "name": "rt zero deadline misses under load",
+      "ok": true,
+      "detail": "missed=0"
+    },
+    {
+      "name": "rt jitter at least 2x lower than non-rt",
+      "ok": true,
+      "detail": "rt_max=1017us nonrt_max=18031us"
+    },
+    {
+      "name": "scorer restarted and kept scoring",
+      "ok": true,
+      "detail": "restarts=1 runs=18"
+    }
+  ],
+  "passed": true
+}

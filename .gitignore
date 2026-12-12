@@ -6,5 +6,7 @@ src/report
 src/stress
 src/*.o
 images/*.ifs
-out/
+out/*
+!out/jitter.png
+!out/results.json
 *.log

@@ -10,12 +10,14 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -48,8 +50,8 @@ static pid_t spawn_scorer(void)
 
 int main(void)
 {
-    shm_t *s;
-    int fd;
+    shm_t *s = NULL;
+    int fd = -1;
     int timeout_ms = env_int("EMBRYORT_WATCHDOG_MS", 2000);
     int run_ms = env_int("EMBRYORT_SUP_RUN_MS", 12000);
     uint64_t last_hb = 0;
@@ -57,21 +59,29 @@ int main(void)
     pid_t child;
     int restarts = 0;
 
-    for (int i = 0; i < 200; i++) {
+    for (int i = 0; i < 600; i++) {
+        struct stat st;
+
         fd = shm_open(EMBRYORT_SHM_NAME, O_RDWR, 0666);
-        if (fd >= 0)
+        if (fd < 0) {
+            usleep(10000);
+            continue;
+        }
+        if (fstat(fd, &st) != 0 || (size_t)st.st_size < sizeof(shm_t)) {
+            close(fd);
+            usleep(10000);
+            continue;
+        }
+        s = mmap(NULL, sizeof(shm_t), PROT_READ | PROT_WRITE,
+                 MAP_SHARED, fd, 0);
+        close(fd);
+        if (s != MAP_FAILED)
             break;
+        s = NULL;
         usleep(10000);
     }
-    if (fd < 0) {
-        perror("shm_open");
-        return 1;
-    }
-
-    s = mmap(NULL, sizeof(shm_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    close(fd);
-    if (s == MAP_FAILED) {
-        perror("mmap");
+    if (!s) {
+        perror("supervisor: shm");
         return 1;
     }
 
@@ -80,7 +90,15 @@ int main(void)
            timeout_ms);
     fflush(stdout);
 
+    /* The supervisor is part of the safety layer, not of the AI load:
+     * it runs above the workers but below acquisition. */
+    {
+        struct sched_param sp = { .sched_priority = 10 };
+        pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
+    }
+
     int64_t start = now_ns();
+    int64_t grace_until = start + (int64_t)timeout_ms * 2 * 1000000LL;
 
     while ((now_ns() - start) / 1000000LL < run_ms) {
         uint64_t hb = s->heartbeat;
@@ -88,7 +106,8 @@ int main(void)
         if (hb != last_hb) {
             last_hb = hb;
             last_change = now_ns();
-        } else if ((now_ns() - last_change) / 1000000LL > timeout_ms) {
+        } else if ((now_ns() - last_change) / 1000000LL > timeout_ms &&
+                   now_ns() > grace_until) {
             printf("SUP FAULT: heartbeat stalled %d ms, restarting\n",
                    timeout_ms);
             fflush(stdout);
