@@ -41,7 +41,17 @@ contract end to end:
 
 The demo runs the identical code twice in one boot, once with the
 acquisition thread at real-time priority and once at ordinary priority,
-under the same CPU load, and publishes both distributions.
+under the same CPU load (six busy threads on two vCPUs), and publishes
+both distributions. Three consecutive runs:
+
+| run | real-time misses | real-time max jitter | control misses | control max jitter |
+|---|---|---|---|---|
+| 1 | 0 / 80 | 1.04 ms | 33 / 80 | 20.0 ms |
+| 2 | 0 / 80 | 1.04 ms | 52 / 80 | 13.0 ms |
+| 3 | 0 / 80 | 1.02 ms | 48 / 80 | 18.0 ms |
+
+The scoring worker kept running in both scenarios, and the supervisor
+restarted it after an injected fault in every real-time run.
 
 ## How we built it
 
