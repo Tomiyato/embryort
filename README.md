@@ -4,6 +4,8 @@ Deterministic time-lapse monitoring for IVF incubators, built on QNX 8.0.
 
 **Category:** Robotics & Medical (QNX Global Hackathon 2026)
 
+**Demo video (2:20):** https://youtu.be/ClRxFJCnIh0
+
 ## The problem
 
 Embryo selection in ART/IVF increasingly relies on time-lapse imaging:

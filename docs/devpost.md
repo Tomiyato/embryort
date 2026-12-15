@@ -102,5 +102,5 @@ qnx, qnx-sdp-8, c, posix, qemu, python, mkifs
 ## Links
 
 * Repository: https://github.com/Tomiyato/embryort
-* Video: VIDEO_URL (YouTube, under 3 minutes)
+* Video: https://youtu.be/ClRxFJCnIh0
 * Codelab: https://github.com/Tomiyato/embryort/blob/master/docs/codelab.md
