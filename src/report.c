@@ -18,7 +18,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#define DCMD_EMBRYO_STATS __DIOT(_DCMD_MISC, 1, stats_t)
+static int cmp_i32(const void *a, const void *b)
+{
+    int32_t x = *(const int32_t *)a, y = *(const int32_t *)b;
+    return (x > y) - (x < y);
+}
 
 static const char *mode_name(uint32_t rt)
 {
@@ -32,11 +36,32 @@ int main(void)
     stats_t st;
     int have_devctl = 0;
 
-    fd = open("/dev/embryo/ctl", O_RDONLY);
+    /* Ask the acquisition resource manager for its counters, the normal
+     * QNX way: open the device node and send a devctl. Poll until the
+     * capture loop reports done, then release it so it can exit. */
+    for (int tries = 0; tries < 300; tries++) {
+        fd = open("/dev/embryo/ctl", O_RDONLY);
+        if (fd >= 0)
+            break;
+        usleep(100000);
+    }
     if (fd >= 0) {
-        if (devctl(fd, DCMD_EMBRYO_STATS, &st, sizeof st, NULL) == EOK)
-            have_devctl = 1;
+        for (int tries = 0; tries < 1200; tries++) {
+            int rc = devctl(fd, DCMD_EMBRYO_STATS, &st, sizeof st, NULL);
+            if (rc != EOK) {
+                fprintf(stderr, "devctl(DCMD_EMBRYO_STATS): %s\n", strerror(rc));
+                break;
+            }
+            if (st.done) {
+                have_devctl = 1;
+                break;
+            }
+            usleep(100000);
+        }
+        devctl(fd, DCMD_EMBRYO_RELEASE, NULL, 0, NULL);
         close(fd);
+    } else {
+        perror("open /dev/embryo/ctl");
     }
 
     fd = shm_open(EMBRYORT_SHM_NAME, O_RDWR, 0666);
@@ -62,16 +87,16 @@ int main(void)
     uint64_t total = st.frames_captured;
     uint64_t mean_us = total ? (st.jitter_sum_ns / total) / 1000 : 0;
     uint64_t max_us = st.jitter_max_ns / 1000;
+    uint64_t min_us = total ? st.jitter_min_ns / 1000 : 0;
+    uint64_t spread_us = max_us - min_us;
 
-    /* p99 upper bound from the histogram: coarse but honest. */
-    uint64_t p99_us = 0, acc = 0;
-    for (int i = 0; i < HIST_BUCKETS; i++) {
-        acc += st.hist[i];
-        if (total && acc * 100 >= total * 99) {
-            p99_us = hist_bounds_us[i];
-            break;
-        }
-    }
+    /* Exact percentiles from the per-frame samples. */
+    static int32_t sorted[MAX_SAMPLES];
+    uint64_t ns = total < MAX_SAMPLES ? total : MAX_SAMPLES;
+    memcpy(sorted, s->latency_us, ns * sizeof sorted[0]);
+    qsort(sorted, ns, sizeof sorted[0], cmp_i32);
+    int64_t p50_us = ns ? sorted[(ns - 1) / 2] : 0;
+    int64_t p99_us = ns ? sorted[(ns * 99 + 99) / 100 - 1] : 0;
 
     /* Sample scores from the ring. */
     uint64_t head = s->head;
@@ -87,7 +112,7 @@ int main(void)
     }
     for (uint64_t i = 0; i < n; i++) {
         const frame_t *f = &s->frames[(head - n + i) & RING_MASK];
-        if (f->flags == 0 && f->score > 0)
+        if (f->score > 0)
             scored++;
     }
 
@@ -96,14 +121,20 @@ int main(void)
     printf("period:          %u ms\n", s->period_ms);
     printf("frames captured: %llu\n", (unsigned long long)total);
     printf("deadline misses: %llu\n", (unsigned long long)st.frames_missed);
-    printf("jitter mean:     %llu us\n", (unsigned long long)mean_us);
-    printf("jitter p99:      <= %llu us\n", (unsigned long long)p99_us);
-    printf("jitter max:      %llu us\n", (unsigned long long)max_us);
+    printf("timer tick:      %u us\n", st.tick_ns / 1000);
+    printf("latency min:     %llu us   (floor set by the timer tick)\n",
+           (unsigned long long)min_us);
+    printf("latency p50:     %lld us\n", (long long)p50_us);
+    printf("latency p99:     %lld us\n", (long long)p99_us);
+    printf("latency max:     %llu us\n", (unsigned long long)max_us);
+    printf("jitter (max-min): %llu us\n", (unsigned long long)spread_us);
+    printf("stats source:    %s\n",
+           have_devctl ? "devctl /dev/embryo/ctl" : "shared memory (fallback)");
     printf("scorer runs:     %llu\n", (unsigned long long)st.scorer_runs);
     printf("scorer faults:   %llu\n", (unsigned long long)st.scorer_faults);
     printf("restarts:        %llu\n", (unsigned long long)st.supervisor_restarts);
     if (score_n)
-        printf("score mean:      %llu (%llu frames)\n",
+        printf("score mean:      %llu (last %llu frames in ring)\n",
                (unsigned long long)(score_sum / score_n),
                (unsigned long long)score_n);
 
@@ -124,9 +155,13 @@ int main(void)
     printf("period_ms=%u\n", s->period_ms);
     printf("frames=%llu\n", (unsigned long long)total);
     printf("missed=%llu\n", (unsigned long long)st.frames_missed);
-    printf("jitter_mean_us=%llu\n", (unsigned long long)mean_us);
-    printf("jitter_p99_us=%llu\n", (unsigned long long)p99_us);
-    printf("jitter_max_us=%llu\n", (unsigned long long)max_us);
+    printf("tick_us=%u\n", st.tick_ns / 1000);
+    printf("latency_min_us=%llu\n", (unsigned long long)min_us);
+    printf("latency_mean_us=%llu\n", (unsigned long long)mean_us);
+    printf("latency_p50_us=%lld\n", (long long)p50_us);
+    printf("latency_p99_us=%lld\n", (long long)p99_us);
+    printf("latency_max_us=%llu\n", (unsigned long long)max_us);
+    printf("jitter_us=%llu\n", (unsigned long long)spread_us);
     printf("scorer_runs=%llu\n", (unsigned long long)st.scorer_runs);
     printf("scorer_faults=%llu\n", (unsigned long long)st.scorer_faults);
     printf("restarts=%llu\n", (unsigned long long)st.supervisor_restarts);

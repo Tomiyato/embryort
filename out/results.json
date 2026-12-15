@@ -1,36 +1,44 @@
 {
-  "generated_at": "2026-12-12T15:02:43",
+  "generated_at": "2026-12-15T07:30:54",
   "reports": [
     {
       "mode": "rt",
       "period_ms": "100",
-      "frames": "80",
+      "frames": "300",
       "missed": "0",
-      "jitter_mean_us": "989",
-      "jitter_p99_us": "2500",
-      "jitter_max_us": "1017",
-      "scorer_runs": "18",
+      "tick_us": "1000",
+      "latency_min_us": "620",
+      "latency_mean_us": "689",
+      "latency_p50_us": "681",
+      "latency_p99_us": "830",
+      "latency_max_us": "967",
+      "jitter_us": "347",
+      "scorer_runs": "231",
       "scorer_faults": "1",
       "restarts": "1",
-      "scored_frames": "18",
-      "score_mean": "74",
-      "devctl_path": "0",
+      "scored_frames": "64",
+      "score_mean": "62",
+      "devctl_path": "1",
       "result": "PASS"
     },
     {
       "mode": "nonrt",
       "period_ms": "100",
-      "frames": "80",
-      "missed": "48",
-      "jitter_mean_us": "10463",
-      "jitter_p99_us": "20000",
-      "jitter_max_us": "18031",
-      "scorer_runs": "43",
+      "frames": "300",
+      "missed": "96",
+      "tick_us": "1000",
+      "latency_min_us": "8880",
+      "latency_mean_us": "9971",
+      "latency_p50_us": "9918",
+      "latency_p99_us": "12997",
+      "latency_max_us": "20000",
+      "jitter_us": "11120",
+      "scorer_runs": "263",
       "scorer_faults": "0",
       "restarts": "0",
-      "scored_frames": "18",
-      "score_mean": "78",
-      "devctl_path": "0",
+      "scored_frames": "64",
+      "score_mean": "62",
+      "devctl_path": "1",
       "result": "FAIL"
     }
   ],
@@ -41,14 +49,29 @@
       "detail": "missed=0"
     },
     {
-      "name": "rt jitter at least 2x lower than non-rt",
+      "name": "rt jitter (max-min) at least 2x lower than non-rt",
       "ok": true,
-      "detail": "rt_max=1017us nonrt_max=18031us"
+      "detail": "rt=347us nonrt=11120us"
+    },
+    {
+      "name": "rt worst-case latency at least 2x lower than non-rt",
+      "ok": true,
+      "detail": "rt=967us nonrt=20000us"
+    },
+    {
+      "name": "rt stats read through /dev/embryo/ctl devctl",
+      "ok": true,
+      "detail": "devctl_path=1"
+    },
+    {
+      "name": "nonrt stats read through /dev/embryo/ctl devctl",
+      "ok": true,
+      "detail": "devctl_path=1"
     },
     {
       "name": "scorer restarted and kept scoring",
       "ok": true,
-      "detail": "restarts=1 runs=18"
+      "detail": "restarts=1 runs=231"
     }
   ],
   "passed": true

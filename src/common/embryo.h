@@ -16,7 +16,7 @@
 
 #define EMBRYORT_SHM_NAME   "/embryort_frames"
 #define EMBRYORT_MAGIC      0x454D4252u   /* "EMBR" */
-#define EMBRYORT_VERSION    1u
+#define EMBRYORT_VERSION    2u
 
 #define FRAME_W             96
 #define FRAME_H             96
@@ -71,7 +71,20 @@ typedef struct {
     uint32_t period_ms;
     uint32_t rt_enabled;      /* 0 = control build, 1 = real-time build */
     uint64_t magic_seq;       /* bumped on every capture loop iteration */
+
+    /* Latency = actual - planned. Its minimum is the fixed cost of the
+     * timer tick; jitter is the spread above that floor (max - min). */
+    uint64_t jitter_min_ns;
+    uint32_t tick_ns;         /* ClockPeriod() at start of the run      */
+    uint32_t done;            /* capture loop finished, stats are final */
 } stats_t;
+
+/* Resource-manager commands on /dev/embryo/ctl. */
+#define DCMD_EMBRYO_STATS   __DIOF(_DCMD_MISC, 1, stats_t)
+#define DCMD_EMBRYO_RELEASE __DION(_DCMD_MISC, 2)
+
+/* Per-frame latency samples kept for exact percentiles. */
+#define MAX_SAMPLES         8192
 
 typedef struct {
     uint32_t magic;
@@ -82,6 +95,7 @@ typedef struct {
     volatile uint64_t scored;      /* frames scored, monotonic  */
     volatile uint64_t heartbeat;   /* scorer liveness           */
     stats_t  stats;
+    int32_t  latency_us[MAX_SAMPLES];
     frame_t  frames[RING_FRAMES];
 } shm_t;
 

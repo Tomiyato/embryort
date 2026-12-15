@@ -28,10 +28,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DCMD_EMBRYO_STATS __DIOT(_DCMD_MISC, 1, stats_t)
-
 static shm_t *g_shm;
 static volatile int g_stop;
+static volatile int g_released;   /* report has read the final stats */
 
 /* ------------------------------------------------------------- shm ---- */
 
@@ -78,12 +77,18 @@ static int io_devctl(resmgr_context_t *ctp, io_devctl_t *msg,
     if (status != _RESMGR_DEFAULT)
         return status;
 
-    void *data = _DEVCTL_DATA(msg);
+    void *data = _DEVCTL_DATA(msg->o);
 
     switch (msg->i.dcmd) {
     case DCMD_EMBRYO_STATS:
         memcpy(data, &g_shm->stats, sizeof(stats_t));
-        return _RESMGR_PTR(ctp, data, sizeof(stats_t));
+        memset(&msg->o, 0, sizeof msg->o);
+        msg->o.nbytes = sizeof(stats_t);
+        return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o + sizeof(stats_t));
+    case DCMD_EMBRYO_RELEASE:
+        g_released = 1;
+        memset(&msg->o, 0, sizeof msg->o);
+        return _RESMGR_PTR(ctp, &msg->o, sizeof msg->o);
     default:
         return EINVAL;
     }
@@ -184,6 +189,18 @@ int main(void)
 
     g_shm->period_ms = (uint32_t)period_ms;
     g_shm->rt_enabled = (uint32_t)rt;
+    g_shm->stats.period_ms = (uint32_t)period_ms;
+    g_shm->stats.rt_enabled = (uint32_t)rt;
+    g_shm->stats.jitter_min_ns = UINT64_MAX;
+
+    {
+        /* The timer tick sets the floor of every wake-up latency. Record it
+         * so the report can separate the fixed tick cost from jitter. */
+        struct _clockperiod cp;
+        if (ClockPeriod(CLOCK_REALTIME, NULL, &cp, 0) == 0)
+            g_shm->stats.tick_ns = (uint32_t)cp.nsec;
+        printf("CAPTURE tick_us=%u\n", g_shm->stats.tick_ns / 1000);
+    }
 
     if (rt) {
         struct sched_param sp = { .sched_priority = prio };
@@ -248,6 +265,10 @@ int main(void)
         g_shm->stats.jitter_sum_ns += (uint64_t)(jitter < 0 ? 0 : jitter);
         if ((uint64_t)jitter > g_shm->stats.jitter_max_ns)
             g_shm->stats.jitter_max_ns = (uint64_t)jitter;
+        if (jitter >= 0 && (uint64_t)jitter < g_shm->stats.jitter_min_ns)
+            g_shm->stats.jitter_min_ns = (uint64_t)jitter;
+        if (n < MAX_SAMPLES)
+            g_shm->latency_us[n] = (int32_t)(jitter / 1000);
         g_shm->stats.last_frame_ns = actual;
         g_shm->stats.magic_seq = n;
 
@@ -269,9 +290,14 @@ int main(void)
            (unsigned long long)g_shm->stats.frames_missed);
     fflush(stdout);
 
-    /* Give a late client a moment to read the final counters, then exit.
-     * The resource-manager thread is still blocked in resmgr_block(); it
-     * dies with the process, which is cheaper than teaching it to stop. */
-    sleep(1);
+    /* Stay attached until the report has read the final counters through
+     * /dev/embryo/ctl (DCMD_EMBRYO_RELEASE), or give up after 10 s. The
+     * resource-manager thread dies with the process. */
+    __sync_synchronize();
+    g_shm->stats.done = 1;
+    for (int i = 0; i < 1000 && !g_released; i++)
+        usleep(10000);
+    printf("CAPTURE_EXIT released=%d\n", g_released);
+    fflush(stdout);
     return 0;
 }

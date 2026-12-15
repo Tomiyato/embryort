@@ -61,8 +61,13 @@ The harness boots QEMU, waits for the boot script, and parses the two
 reports. In the `rt` scenario the acquisition thread runs `SCHED_FIFO`
 above the scorer and the stress threads.
 
-Check: `missed=0` for the `rt` scenario, and jitter stays inside the
-deadline line (10% of the period).
+Check: `missed=0` for the `rt` scenario, latency stays under the
+deadline line (10% of the period), and both reports say
+`stats source: devctl /dev/embryo/ctl`.
+
+Read the latency lines carefully. `latency min` is the floor set by
+the timer tick (`timer tick: 1000 us`); `jitter (max-min)` is the spread
+above it. They answer different questions.
 
 ## Step 4 - Look at the distribution, not the average
 
@@ -116,9 +121,10 @@ python3 host/run_demo.py --ifs images/embryort.ifs
 echo $?
 ```
 
-`0` means: zero deadline misses in the real-time run, jitter at least
-2x lower than the control run, and the scorer recovered from the
-injected fault. Anything else prints which check failed and why.
+`0` means: zero deadline misses in the real-time run, jitter and
+worst-case latency each at least 2x lower than the control run, both
+reports read through the `/dev/embryo/ctl` devctl, and the scorer
+recovered from the injected fault. Anything else prints which check failed and why.
 
 ## Where to go next
 

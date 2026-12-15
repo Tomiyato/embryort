@@ -64,7 +64,9 @@ def boot(ifs: str, serial_path: str, timeout_s: int) -> str:
         try:
             with open(serial_path, "r", errors="replace") as fh:
                 text = fh.read()
-        except FileNotFoundError:
+        except OSError:
+            # Not written yet, or a transient read error on a shared
+            # filesystem (WSL /mnt/c) while QEMU is appending: try again.
             continue
         if DONE_MARKER in text:
             break
@@ -102,7 +104,10 @@ def parse_reports(text: str):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ifs", required=True)
+    ap.add_argument("--ifs")
+    ap.add_argument("--from-serial", metavar="LOG",
+                    help="grade an existing serial log instead of booting "
+                         "(e.g. a run recorded live for the video)")
     ap.add_argument("--out", default="out")
     ap.add_argument("--timeout", type=int, default=180)
     ap.add_argument("--keep-serial", action="store_true")
@@ -111,7 +116,15 @@ def main() -> int:
     os.makedirs(args.out, exist_ok=True)
     serial_path = os.path.join(args.out, "serial.log")
 
-    text = boot(args.ifs, serial_path, args.timeout)
+    if args.from_serial:
+        text = open(args.from_serial, errors="replace").read()
+        if os.path.abspath(args.from_serial) != os.path.abspath(serial_path):
+            with open(serial_path, "w") as fh:
+                fh.write(text)
+    elif args.ifs:
+        text = boot(args.ifs, serial_path, args.timeout)
+    else:
+        ap.error("--ifs or --from-serial is required")
     if DONE_MARKER not in text:
         print("[harness] demo did not finish; last 40 lines:")
         print("\n".join(text.splitlines()[-40:]))
@@ -144,18 +157,35 @@ def main() -> int:
 
     if rt and nonrt:
         try:
-            rt_j = int(rt.get("jitter_max_us", "0"))
-            nrt_j = int(nonrt.get("jitter_max_us", "0"))
-            ratio = (nrt_j / rt_j) if rt_j else None
-            ok = ratio is not None and ratio >= 2.0
+            rt_j = int(rt.get("jitter_us", "0"))
+            nrt_j = int(nonrt.get("jitter_us", "0"))
+            ok = nrt_j >= 2 * max(rt_j, 1)
             summary["checks"].append({
-                "name": "rt jitter at least 2x lower than non-rt",
+                "name": "rt jitter (max-min) at least 2x lower than non-rt",
                 "ok": ok,
-                "detail": f"rt_max={rt_j}us nonrt_max={nrt_j}us",
+                "detail": f"rt={rt_j}us nonrt={nrt_j}us",
+            })
+            summary["passed"] &= ok
+            rt_l = int(rt.get("latency_max_us", "0"))
+            nrt_l = int(nonrt.get("latency_max_us", "0"))
+            ok = nrt_l >= 2 * max(rt_l, 1)
+            summary["checks"].append({
+                "name": "rt worst-case latency at least 2x lower than non-rt",
+                "ok": ok,
+                "detail": f"rt={rt_l}us nonrt={nrt_l}us",
             })
             summary["passed"] &= ok
         except ValueError:
             pass
+
+    for r in reports:
+        ok = r.get("devctl_path") == "1"
+        summary["checks"].append({
+            "name": f"{r.get('mode')} stats read through /dev/embryo/ctl devctl",
+            "ok": ok,
+            "detail": f"devctl_path={r.get('devctl_path')}",
+        })
+        summary["passed"] &= ok
 
     if rt and int(rt.get("restarts", "0")) > 0:
         ok = int(rt.get("scorer_runs", "0")) > 0
@@ -181,8 +211,10 @@ def main() -> int:
     print()
     for r in reports:
         print(f"[{r.get('mode')}] frames={r.get('frames')} "
-              f"missed={r.get('missed')} jitter_max={r.get('jitter_max_us')}us "
-              f"p99={r.get('jitter_p99_us')}us result={r.get('result')}")
+              f"missed={r.get('missed')} latency min/p99/max="
+              f"{r.get('latency_min_us')}/{r.get('latency_p99_us')}/"
+              f"{r.get('latency_max_us')}us jitter={r.get('jitter_us')}us "
+              f"result={r.get('result')}")
     for c in summary["checks"]:
         print(("PASS  " if c["ok"] else "FAIL  ") + c["name"] + " - " + c["detail"])
 

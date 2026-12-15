@@ -70,7 +70,7 @@ def main():
         color = "#1a7f37" if mode == "rt" else "#b42318"
         ax.plot(xs, ys, color=color, linewidth=1.2)
         ax.axhline(deadline_us, color="#666", linestyle="--", linewidth=1)
-        ax.set_ylabel("jitter, us")
+        ax.set_ylabel("wake-up latency, us")
         ax.set_title(
             f"{'real-time (SCHED_FIFO)' if mode == 'rt' else 'non-real-time (SCHED_OTHER)'}"
             f"  -  max {max(ys)} us, misses {sum(1 for y in ys if y > deadline_us)}"

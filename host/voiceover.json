@@ -1,0 +1,42 @@
+{
+  "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+  "voice_name": "Alice",
+  "model_id": "eleven_v4",
+  "segments": [
+    {
+      "id": "01_hook",
+      "scene": "timelapse",
+      "text": "[warm] Every IVF embryo has a clock. [short pause] For five days inside an incubator, a camera photographs it every few minutes, and AI models read exactly when each cell divides. [serious] Those models were trained on a fixed cadence. A frame that lands late, or never lands at all, quietly changes the answer. [curious] So here is the real question. Can the camera keep its deadline while heavy AI runs on the same box?"
+    },
+    {
+      "id": "02_arch",
+      "scene": "architecture",
+      "text": "[confident] This is EmbryoRT, built on QNX 8.0. Acquisition is a QNX resource manager at slash dev, slash embryo. It wakes on absolute deadlines on the monotonic clock, at real-time FIFO priority. The scoring worker runs at ordinary priority. It is allowed to be slow, and it is allowed to crash. A heartbeat supervisor restarts it, without ever touching the camera."
+    },
+    {
+      "id": "03_setup",
+      "scene": "setup",
+      "text": "[excited] Now, the experiment. Same binaries, same boot, six CPU-hungry threads fighting over two cores. The only thing we change is the scheduling policy."
+    },
+    {
+      "id": "04_rt",
+      "scene": "live_rt",
+      "text": "[short pause] This is a real QEMU console, recorded live. Real-time run: {RT_FRAMES} frames. Zero deadline misses. Worst wake-up latency: {RT_MAX_MS} milliseconds. And watch this. We crash the scorer on purpose. [whispers] The camera does not notice. [normal] The supervisor brings it back."
+    },
+    {
+      "id": "05_nonrt",
+      "scene": "live_nonrt",
+      "text": "[serious] Control run. Identical code, ordinary scheduling. {NONRT_MISSED} of {NONRT_FRAMES} frames miss their deadline, and latency climbs to {NONRT_MAX_MS} milliseconds."
+    },
+    {
+      "id": "06_honest",
+      "scene": "chart",
+      "text": "[thoughtful] We are careful with the numbers. Part of every wake-up is the QNX timer tick, so we report that floor separately from jitter. And the report does not peek into shared memory. It asks the driver, through devctl, the way QNX intends."
+    },
+    {
+      "id": "07_close",
+      "scene": "closing",
+      "text": "[warm] Why does this matter? Tomorrow's embryo model will be bigger than today's. On QNX, the model can grow, and the clock stays honest. Everything you saw reproduces from a bare SDP install: a six-step codelab, a self-grading test harness, MIT licensed. [softly] EmbryoRT. The camera keeps its deadline, even when the AI does not."
+    }
+  ]
+}

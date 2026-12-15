@@ -30,28 +30,34 @@ deadlines, publishes them to a scoring worker, and measures the timing
 contract end to end:
 
 * acquisition as a resource manager (`/dev/embryo/ctl`) at `SCHED_FIFO`
-  with `CLOCK_MONOTONIC` absolute deadlines and per-frame jitter
-  accounting;
+  with `CLOCK_MONOTONIC` absolute deadlines and per-frame wake-up
+  latency accounting, serving its statistics over `devctl`;
 * a scoring worker at ordinary priority, allowed to be slow and allowed
   to die;
 * a heartbeat supervisor that restarts a dead worker without touching
   acquisition;
-* a report and a host harness that turn the counters into a pass/fail
+* a report that reads those statistics through `devctl` on
+  `/dev/embryo/ctl`, and a host harness that turns them into a pass/fail
   check.
 
 The demo runs the identical code twice in one boot, once with the
 acquisition thread at real-time priority and once at ordinary priority,
 under the same CPU load (six busy threads on two vCPUs), and publishes
-both distributions. Three consecutive runs:
+both distributions. Three consecutive runs, 300 frames per scenario,
+period 100 ms, deadline 10 ms, QEMU 8.2 with TCG software emulation (no
+KVM):
 
-| run | real-time misses | real-time max jitter | control misses | control max jitter |
-|---|---|---|---|---|
-| 1 | 0 / 80 | 1.04 ms | 33 / 80 | 20.0 ms |
-| 2 | 0 / 80 | 1.04 ms | 52 / 80 | 13.0 ms |
-| 3 | 0 / 80 | 1.02 ms | 48 / 80 | 18.0 ms |
+| run | real-time misses | real-time latency p99 / max | real-time jitter | control misses | control latency p99 / max | control jitter |
+|---|---|---|---|---|---|---|
+| 1 (video) | 0 / 300 | 0.83 / 0.97 ms | 0.35 ms | 96 / 300 | 13.0 / 20.0 ms | 11.1 ms |
+| 2 | 0 / 300 | 0.80 / 2.61 ms | 1.98 ms | 101 / 300 | 13.2 / 20.9 ms | 12.9 ms |
+| 3 | 0 / 300 | 0.91 / 0.93 ms | 0.22 ms | 115 / 300 | 19.9 / 47.9 ms | 39.1 ms |
+
+Latency is programmed wake-up to actual run; jitter is max minus min.
 
 The scoring worker kept running in both scenarios, and the supervisor
-restarted it after an injected fault in every real-time run.
+restarted it after an injected fault in every run without a gap in
+acquisition.
 
 ## How we built it
 
@@ -66,7 +72,13 @@ is byte-identical and the timing claims are reproducible.
 The interesting part is not the scheduler call, it is the evidence: a
 jitter number without a control run proves nothing. Building the
 control (same binary, same load, ordinary policy) and making the
-difference visible in one chart was most of the work.
+difference visible in one chart was most of the work. Two honest
+lessons on the way: our first "jitter" figure was really the 1 ms timer
+tick, so we now report latency and jitter separately; and the
+statistics path through the resource manager silently fell back to
+shared memory until we fixed a `_DEVCTL_DATA` misuse and a shutdown
+race, so the harness now fails a run unless the numbers came through
+`devctl`.
 
 ## Accomplishments
 
@@ -89,4 +101,6 @@ qnx, qnx-sdp-8, c, posix, qemu, python, mkifs
 
 ## Links
 
-Repository, video, codelab - to be filled.
+* Repository: https://github.com/Tomiyato/embryort
+* Video: VIDEO_URL (YouTube, under 3 minutes)
+* Codelab: https://github.com/Tomiyato/embryort/blob/master/docs/codelab.md

@@ -89,15 +89,32 @@ identical load, two scheduling policies, published numbers.
 
 ### report
 
-* Reads the counters and the ring, prints a human table and a
-  machine-readable block.
-* Tries the resource-manager `devctl` path first, falls back to shared
-  memory if the RM has already exited.
+* Opens `/dev/embryo/ctl` and polls `DCMD_EMBRYO_STATS` (a `devctl`
+  served by the acquisition resource manager) until the capture loop
+  reports `done`, then sends `DCMD_EMBRYO_RELEASE` so `capture` can exit.
+  The counters come through the QNX message-passing path, not by reading
+  shared memory behind the driver's back.
+* Shared memory is used only for the per-frame ring and the latency
+  samples; if the device node is unreachable the report says so
+  (`stats source: shared memory (fallback)`, `devctl_path=0`) and the
+  harness fails the run.
 
 ## What is measured, and what is not
 
-Measured per frame: planned deadline, actual capture time, jitter,
-misses (jitter > 10% of the period), histogram, and scorer health.
+Measured per frame: planned deadline and actual wake-up time. From
+those the report derives:
+
+* **latency** = actual - planned, as min / p50 / p99 / max (exact, from
+  per-frame samples);
+* **jitter** = max latency - min latency, the spread around the floor;
+* **misses** = frames later than 10% of the period;
+* the **timer tick** (`ClockPeriod()`), printed separately.
+
+The tick matters. With the default 1 ms tick, `clock_nanosleep()` on an
+absolute deadline wakes up on a tick boundary, so a few hundred
+microseconds of every latency are a fixed floor set by the tick, not
+noise. Reporting latency and jitter separately keeps that floor from
+being mistaken for jitter.
 
 Not measured: image quality, model accuracy, power. The demo is about
 the timing contract; the scorer is intentionally simple so nobody
@@ -105,9 +122,11 @@ mistakes a good score for a good model.
 
 ## Emulation honesty
 
-The numbers come from QEMU. Absolute jitter depends on the host and on
-whether KVM is available; the codelab says so, and the report prints the
-mode. The claim the demo supports is the *ratio* between the two
+The numbers come from QEMU. Absolute latency depends on the host and on
+whether KVM is available (the published runs used TCG, no KVM); the
+codelab says so. A busy host shows up as guest latency: if other jobs
+saturate the host CPUs, both scenarios degrade and the run is not
+meaningful. The claim the demo supports is the *ratio* between the two
 scheduling policies under identical load, not a microsecond figure for
 real hardware.
 

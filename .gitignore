@@ -10,3 +10,8 @@ out/*
 !out/jitter.png
 !out/results.json
 *.log
+
+# secrets
+.env
+.env.*
+__pycache__/

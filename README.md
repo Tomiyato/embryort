@@ -33,10 +33,10 @@ in QEMU, with numbers:
 
 | Component | Role |
 |---|---|
-| `src/capture.c` | Acquisition resource manager (`/dev/embryo/ctl`). Absolute deadlines on `CLOCK_MONOTONIC`, `SCHED_FIFO`, per-frame jitter measurement. |
+| `src/capture.c` | Acquisition resource manager (`/dev/embryo/ctl`). Absolute deadlines on `CLOCK_MONOTONIC`, `SCHED_FIFO`, per-frame wake-up latency measurement; serves its stats over `devctl`. |
 | `src/scorer.c` | Image scoring worker at ordinary priority. Stands in for the dissertation's CNN; deliberately heavy and allowed to crash. |
 | `src/supervisor.c` | Heartbeat watchdog. Restarts a dead scorer, counts faults. Acquisition is not involved. |
-| `src/report.c` | Counters to a report: frames, misses, jitter distribution, scores. |
+| `src/report.c` | Reads stats from `/dev/embryo/ctl` over `devctl`, then reports frames, misses, latency min/p50/p99/max, jitter and scores. |
 | `src/stress.c` | Background CPU load, ordinary priority. |
 | `src/common/embryo.c` | Deterministic synthetic specimen (1-cell to blastocyst) and the baseline scorer. |
 | `host/run_demo.py` | Boots the image, runs both scenarios, parses the report, draws the chart, fails loudly. |
@@ -76,30 +76,38 @@ mkifs -r "$QNX_TARGET/x86_64:$QNX_TARGET/x86_64/boot/sys:$QNX_TARGET" \
 Run:
 
 ```sh
-sudo chrt -f 50 python3 host/run_demo.py --ifs images/embryort.ifs
+python3 host/run_demo.py --ifs images/embryort.ifs
 ```
 
-`chrt` is not required for the demo to work, but on a busy host it keeps
-the *host's* scheduler from showing up as guest jitter. Without it the
-real-time run occasionally records a 10-15 ms outlier that has nothing
-to do with QNX; with it the run is repeatable.
+Run it on an idle host. QEMU here is pure software emulation, so heavy
+load on the host shows up as guest latency that has nothing to do with
+QNX (one run during a 24-core host job recorded 69 ms outliers and was
+discarded).
 
 Expected output: a table of both scenarios, a jitter chart under
 `out/`, and `OVERALL: PASS`.
 
 ## Results
 
-Three consecutive runs on the development host (QEMU with KVM, 2 vCPUs,
-6 CPU-bound worker threads, period 100 ms, deadline 10% of the period):
+Three consecutive runs on the development host (QEMU 8 in WSL2, TCG
+software emulation without KVM, 2 vCPUs, 6 CPU-bound worker threads,
+period 100 ms, deadline 10% of the period, 300 frames per scenario):
 
-| run | rt misses | rt max jitter | non-rt misses | non-rt max jitter |
-|---|---|---|---|---|
-| 1 | 0 / 80 | 1.04 ms | 33 / 80 | 20.0 ms |
-| 2 | 0 / 80 | 1.04 ms | 52 / 80 | 13.0 ms |
-| 3 | 0 / 80 | 1.02 ms | 48 / 80 | 18.0 ms |
+| run | rt misses | rt latency p99 / max | rt jitter (max-min) | non-rt misses | non-rt latency p99 / max | non-rt jitter |
+|---|---|---|---|---|---|---|
+| 1 (video) | 0 / 300 | 0.83 / 0.97 ms | 0.35 ms | 96 / 300 | 13.0 / 20.0 ms | 11.1 ms |
+| 2 | 0 / 300 | 0.80 / 2.61 ms | 1.98 ms | 101 / 300 | 13.2 / 20.9 ms | 12.9 ms |
+| 3 | 0 / 300 | 0.91 / 0.93 ms | 0.22 ms | 115 / 300 | 19.9 / 47.9 ms | 39.1 ms |
 
-The scoring worker ran in both scenarios (18-43 frames scored), and the
-supervisor restarted it once per real-time run after the injected fault.
+Latency is the time from the programmed absolute wake-up to the moment
+the capture thread actually runs; jitter is max minus min. The ~0.6 ms
+floor in the real-time run comes from the 1 ms system timer tick and
+emulation overhead, and it is the same for every frame, so it is not
+jitter. The scorer was killed on
+purpose once per run and the supervisor restarted it every time
+(209-231 scoring passes per run); acquisition did not miss a frame.
+Every number above was read from the capture resource manager through
+`devctl` on `/dev/embryo/ctl` (`devctl_path=1` in `out/results.json`).
 
 Numbers from emulation are honest about being from emulation: the
 absolute values depend on the host, the *ratio* between the two
