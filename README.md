@@ -45,12 +45,15 @@ in QEMU, with numbers:
 
 The demo runs the same pipeline twice in one boot:
 
-* **rt** - acquisition at `SCHED_FIFO`, scorer and stress at
-  `SCHED_OTHER`;
-* **nonrt** - everything at `SCHED_OTHER`, identical code path.
+* **rt** - acquisition at `SCHED_FIFO`, priority 20; scorer and stress
+  at ordinary scheduling, priority 10;
+* **nonrt** - everything at ordinary scheduling, priority 10, identical
+  code path.
 
-The only difference is scheduling policy. The report shows what that
-difference is worth.
+The only difference is how the acquisition thread is scheduled. It is
+the priority that does the work: with `SCHED_FIFO` at priority 10 the
+same thread missed 96 of 300 deadlines. Step 5 of the codelab
+reproduces that experiment.
 
 ## Why there is no camera
 
@@ -117,9 +120,11 @@ scenarios does not.
 
 ## Codelab
 
-`docs/codelab.md` - six steps from a bare SDP install to a measured
-deadline miss, with self-checks. It is the same path this repository
-was built on.
+[`docs/codelab.md`](docs/codelab.md) - about an hour, six steps, no
+hardware and no QNX experience needed. You build and boot the image,
+write your own `devctl` client for the capture driver, and find out by
+experiment whether policy or priority protects a deadline. Every step
+has a check and real sample output.
 
 ## License
 

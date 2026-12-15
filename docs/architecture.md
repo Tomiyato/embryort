@@ -34,7 +34,8 @@ operation. The heavy thread still runs - it just never runs *instead*
 of the deadline.
 
 The demo makes this measurable rather than rhetorical: identical code,
-identical load, two scheduling policies, published numbers.
+identical load, two scheduling settings for the acquisition thread,
+published numbers.
 
 ## Components
 
@@ -127,7 +128,7 @@ whether KVM is available (the published runs used TCG, no KVM); the
 codelab says so. A busy host shows up as guest latency: if other jobs
 saturate the host CPUs, both scenarios degrade and the run is not
 meaningful. The claim the demo supports is the *ratio* between the two
-scheduling policies under identical load, not a microsecond figure for
+scheduling settings under identical load, not a microsecond figure for
 real hardware.
 
 ## Production path

@@ -146,6 +146,17 @@ def main() -> int:
     rt = by_mode.get("rt")
     nonrt = by_mode.get("nonrt")
 
+    # A missing scenario must fail the run: without it the checks below
+    # would be skipped and an ungraded run would look like a pass.
+    for mode, rep in (("rt", rt), ("nonrt", nonrt)):
+        if rep is None:
+            summary["checks"].append({
+                "name": f"{mode} scenario present in the log",
+                "ok": False,
+                "detail": f"no report with mode={mode}",
+            })
+            summary["passed"] = False
+
     if rt:
         ok = rt.get("missed") == "0"
         summary["checks"].append({

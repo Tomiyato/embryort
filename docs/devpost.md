@@ -43,7 +43,9 @@ contract end to end:
 The demo runs the identical code twice in one boot, once with the
 acquisition thread at real-time priority and once at ordinary priority,
 under the same CPU load (six busy threads on two vCPUs), and publishes
-both distributions. Three consecutive runs, 300 frames per scenario,
+both distributions. It is the priority that protects the deadline: with
+`SCHED_FIFO` left on but the priority lowered to the workers' level, the
+same thread missed 96 of 300 frames. Three consecutive runs, 300 frames per scenario,
 period 100 ms, deadline 10 ms, QEMU 8.2 with TCG software emulation (no
 KVM):
 
@@ -71,7 +73,7 @@ is byte-identical and the timing claims are reproducible.
 
 The interesting part is not the scheduler call, it is the evidence: a
 jitter number without a control run proves nothing. Building the
-control (same binary, same load, ordinary policy) and making the
+control (same binary, same load, ordinary scheduling) and making the
 difference visible in one chart was most of the work. Two honest
 lessons on the way: our first "jitter" figure was really the 1 ms timer
 tick, so we now report latency and jitter separately; and the
@@ -85,8 +87,9 @@ race, so the harness now fails a run unless the numbers came through
 * Zero deadline misses in the real-time scenario under CPU load, with
   the control run missing frames under the same load.
 * Recovery from an injected worker fault with no gap in acquisition.
-* A codelab that reproduces the whole result from a bare SDP install,
-  with self-checks.
+* A six-step codelab that takes a QNX beginner from a bare SDP install to
+  their own `devctl` client and a policy-versus-priority experiment,
+  with a check after every step.
 
 ## What's next
 
